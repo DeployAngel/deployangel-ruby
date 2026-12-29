@@ -32,6 +32,16 @@ RSpec.describe DeployAngel::Metadata do
     expect(metadata.to_protocol).to include("routes" => [], "job_classes" => [])
   end
 
+  it "lists the loaded gems and their versions for advisory matching, unless advisories are off" do
+    packages = metadata.to_protocol["packages"]
+
+    expect(packages).to include({ "ecosystem" => "RubyGems", "name" => "rspec-core", "version" => RSpec::Core::Version::STRING })
+    expect(packages.map { |package| package["name"] }).to eq(packages.map { |package| package["name"] }.sort)
+
+    config.advisories = false
+    expect(metadata.to_protocol).not_to have_key("packages")
+  end
+
   it "reads a sidekiq-cron schedule file the app loads itself, rendering its ERB" do
     stub_const("Sidekiq::Cron", Module.new)
     config.sidekiq_cron_schedule_file = write("config/sidekiq_schedule.yml.erb", <<~SCHEDULE)

@@ -155,7 +155,10 @@ module DeployAngel
       return 0 unless @active
 
       periods = @aggregator.drain(include_current: include_current, max_periods: config.max_queued_payloads)
-      add_stuck_work(periods.last, include_current) if periods.any?
+      if periods.any?
+        add_stuck_work(periods.last, include_current)
+        periods.last.function_watch = function_watch.to_protocol if function_watch
+      end
       periods.each do |period|
         @buffer.push(Transport.encode(Protocol.telemetry(period, instance: @instance, release: release,
           runtime: @runtime, capabilities: capabilities)))
@@ -187,7 +190,10 @@ module DeployAngel
 
       @stopping = true
       @thread&.wakeup if @thread&.alive?
-      finisher = Thread.new { flush(include_current: true) }
+      finisher = Thread.new do
+        Thread.current[FunctionWatch::SKIP] = true
+        flush(include_current: true)
+      end
       finisher.join(timeout)
     rescue StandardError
       nil
@@ -197,6 +203,7 @@ module DeployAngel
     # not be reused by the child.
     def after_fork!
       reset_process_state
+      function_watch&.after_fork!
       start_reporter if @active && @eager
     end
 
@@ -216,6 +223,12 @@ module DeployAngel
       @metadata_sent = true
     rescue StandardError => e
       warn_once(:metadata, "DeployAngel failed to send application metadata: #{e.class}: #{e.message}")
+    end
+
+    # The advisory function watch, unless config.advisories is off. Shared by
+    # the whole process (FunctionWatch).
+    def function_watch
+      FunctionWatch.instance if config.advisories
     end
 
     private
@@ -248,16 +261,33 @@ module DeployAngel
         # Off the request path, so a process that exits within a minute or two
         # doesn't build the fingerprint at shutdown instead. Only once the
         # framework has attached the metadata it's built from.
+        Thread.current[FunctionWatch::SKIP] = true
         release if @metadata
         until @stopping
           sleep(seconds_until_next_flush)
           break if @stopping
 
           send_metadata
+          install_watched_functions
           flush
         end
       rescue StandardError => e
         warn_once(:reporter, "DeployAngel reporter stopped: #{e.class}: #{e.message}")
+      end
+
+      def install_watched_functions
+        function_watch&.install_pending
+      rescue StandardError => e
+        warn_once(:function_watch, "DeployAngel failed to watch advisory functions: #{e.class}: #{e.message}")
+      end
+
+      # The cloud replies to telemetry with the functions to watch when the
+      # list this process has is out of date.
+      def read_reply(result)
+        watch = function_watch
+        watch.update(result.body["function_watch"]) if watch && result.body.is_a?(Hash) && result.body["function_watch"]
+      rescue StandardError
+        nil
       end
 
       def seconds_until_next_flush
@@ -278,6 +308,7 @@ module DeployAngel
           case result.outcome
           when :ok
             sent += 1
+            read_reply(result)
           when :retry
             @buffer.unshift(payload)
             break

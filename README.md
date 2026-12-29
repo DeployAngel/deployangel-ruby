@@ -164,6 +164,11 @@ the dashboard says so.
   flows, and file digests (relative paths and hashes, never file contents) so
   DeployAngel can tell which routes changed in a release.
   Disable digests with `DEPLOYANGEL_FILE_DIGESTS=false`.
+- Once per process: the gems the app has loaded and their versions, so
+  DeployAngel can match them against security advisories. Each minute: how
+  many times the functions those advisories name were called, and how many of
+  those calls were in requests or jobs. See [Security
+  advisories](#security-advisories).
 
 It does not send request bodies, parameters, headers, cookies, SQL, logs, or
 user data.
@@ -316,6 +321,27 @@ perform a job class (`"NightlyInvoiceJob.perform_later"`), are expected on
 the schedule whenever writes to the crontab. Other `runner` code and
 `command` jobs can't be matched to a run; wrap them in `DeployAngel.task`
 and declare them as above.
+
+## Security advisories
+
+DeployAngel matches the gems your app runs against published security
+advisories, and tells you whether each one's vulnerable code actually runs
+in production. The app's Advisories tab and the weekly report list them:
+first those whose code ran (with how many calls, in requests and in jobs),
+then those it can't tell about yet, then those watched and never called.
+"Not called" always says for how many days it was watched. It means "fix
+this one later", never "safe": a rare path may not have run yet.
+
+For advisories DeployAngel has mapped to code, the agent wraps the
+vulnerable functions (with `Module#prepend`) and counts their calls. It only
+wraps a function when the gem is loaded at an affected version, only once its
+class has loaded (it never loads one itself), and never changes what the
+function receives, returns, or raises. Each watched call adds about 0.3 µs
+and no allocations on an Apple M-series laptop with Ruby 3.4. Watching starts
+within a couple of minutes of boot, once DeployAngel replies with the list.
+
+Turn it off, both the gem list and the watching, with
+`DEPLOYANGEL_ADVISORIES=false` or `config.advisories = false`.
 
 ## Checkpoints
 

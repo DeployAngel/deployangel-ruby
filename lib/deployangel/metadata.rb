@@ -31,13 +31,27 @@ module DeployAngel
     end
 
     def to_protocol
-      {
+      data = {
         "routes" => routes,
         "job_classes" => job_classes,
         "schedules" => schedules,
         "critical_flows" => @config.critical_flows.transform_keys(&:to_s).transform_values { |items| Array(items).map(&:to_s) },
         "file_manifest" => file_manifest.slice("hash", "count", "truncated")
       }
+      data["packages"] = packages if @config.advisories
+      data
+    end
+
+    MAX_PACKAGES = 2_000
+
+    # The gems this process has loaded and their versions, named as OSV
+    # names them, for matching against security advisories. With Bundler
+    # that's the whole bundle for the groups the app runs with.
+    def packages
+      Gem.loaded_specs.values.map { |spec| { "ecosystem" => "RubyGems", "name" => spec.name, "version" => spec.version.to_s } }
+        .sort_by { |package| package["name"] }.first(MAX_PACKAGES)
+    rescue StandardError
+      []
     end
 
     def files

@@ -63,6 +63,9 @@ module DeployAngel
         :jobs, :job_classes, :exceptions, :exceptions_truncated, :checkpoints
       # Jobs waiting in the job backend's queues, read as the period is sent.
       attr_accessor :queue_backlog
+      # Calls to advisory functions since the last send (FunctionWatch), on
+      # the latest period sent.
+      attr_accessor :function_watch
 
       def initialize(started_at)
         @started_at = started_at
