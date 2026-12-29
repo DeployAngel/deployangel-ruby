@@ -12,7 +12,7 @@ module DeployAngel
     attr_accessor :token, :endpoint, :enabled, :environments, :release_version, :revision,
       :flush_interval, :open_timeout, :read_timeout, :max_queued_payloads, :max_routes, :logger,
       :file_digests, :critical_flows, :ignored_routes, :sidekiq_cron_schedule_file, :exception_messages,
-      :recurring_jobs, :derived_checkpoints
+      :recurring_jobs, :derived_checkpoints, :advisories
 
     def initialize(env = ENV)
       @token = env["DEPLOYANGEL_TOKEN"]
@@ -49,6 +49,10 @@ module DeployAngel
       # Checkpoints counted from Rails' own notifications, with nothing to
       # add: mail delivered and files stored (DeployAngel::Rails::Checkpoints).
       @derived_checkpoints = parse_boolean(env["DEPLOYANGEL_DERIVED_CHECKPOINTS"]) != false
+      # The app's gems and versions, sent with the metadata so DeployAngel can
+      # match them against security advisories, and counts of calls to the
+      # functions those advisories name (DeployAngel::FunctionWatch).
+      @advisories = parse_boolean(env["DEPLOYANGEL_ADVISORIES"]) != false
     end
 
     # Reports only with a token, and by default in every environment but

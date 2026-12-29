@@ -1,5 +1,16 @@
 # Changelog
 
+## Unreleased
+
+- Security advisories: the agent lists the gems the app has loaded, with
+  their versions, in its application metadata, and watches the functions
+  DeployAngel names for advisories that affect them. A watched function is
+  wrapped with `Module#prepend` only when its gem is loaded at an affected
+  version and its class has loaded, and each payload counts its calls, split
+  into requests and jobs. DeployAngel shows which advisories' code runs in
+  production on the app's Advisories tab and in the weekly report. Turn both
+  off with `DEPLOYANGEL_ADVISORIES=false` (servers from 2026-12-29).
+
 ## 0.1.45 (2026-11-14)
 
 - `deployangel context` says what each clearance outlook means once, after the

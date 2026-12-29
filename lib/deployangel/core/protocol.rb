@@ -8,7 +8,7 @@ module DeployAngel
     module_function
 
     def telemetry(period, instance:, release:, runtime:, capabilities: %w[http])
-      {
+      payload = {
         "protocol_version" => VERSION,
         "agent" => { "name" => "deployangel-ruby", "version" => DeployAngel::VERSION },
         "runtime" => runtime,
@@ -40,6 +40,10 @@ module DeployAngel
           { "key" => key, "count" => stats.count, "http" => stats.http, "job" => stats.job }
         end
       }
+      # Sent, with a null version, before the cloud has sent a list: it tells
+      # the cloud this agent watches functions.
+      payload["function_watch"] = period.function_watch if period.function_watch
+      payload
     end
 
     # running and oldest_running_ms only when jobs were running.

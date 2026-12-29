@@ -37,6 +37,50 @@ RSpec.describe DeployAngel::Agent do
     expect(offsets.max - offsets.min).to be > 20
   end
 
+  describe "advisory function watch" do
+    let(:watch) { DeployAngel::FunctionWatch.new(specs: -> { { "fakegem" => Struct.new(:name, :version).new("fakegem", "1.0.0") } }) }
+
+    before do
+      DeployAngel::FunctionWatch.instance_variable_set(:@instance, watch)
+      stub_const("AgentWatchFixture", Class.new { def run = :ran })
+    end
+
+    after { DeployAngel::FunctionWatch.instance_variable_set(:@instance, nil) }
+
+    it "tells the cloud it watches functions before it has a list" do
+      agent = build_agent
+      clock.advance(60)
+      agent.flush
+
+      expect(transport.posts.sole.last["function_watch"]).to eq("version" => nil, "functions" => [])
+    end
+
+    it "takes the list from the cloud's reply and reports calls on the next payload" do
+      list = { "version" => "w1", "functions" => [ { "key" => "AgentWatchFixture#run", "package" => "fakegem", "affected" => [ "< 2" ] } ] }
+      transport.results = [ DeployAngel::Transport::Result.new(:ok, 202, nil, { "accepted" => true, "function_watch" => list }) ]
+      agent = build_agent
+      clock.advance(60)
+      agent.flush
+      agent.send(:install_watched_functions)
+      AgentWatchFixture.new.run
+      clock.advance(60)
+      agent.flush
+
+      expect(transport.posts.last.last["function_watch"]).to eq(
+        "version" => "w1", "functions" => [ { "key" => "AgentWatchFixture#run", "count" => 1, "http" => 0, "job" => 0 } ]
+      )
+    end
+
+    it "sends nothing about functions when advisories are off" do
+      config.advisories = false
+      agent = build_agent
+      clock.advance(60)
+      agent.flush
+
+      expect(transport.posts.sole.last).not_to have_key("function_watch")
+    end
+  end
+
   it "does nothing when inactive" do
     agent = build_agent(environment: "development")
     agent.record_request(route_key: "GET /", status: 200, duration_ms: 1)

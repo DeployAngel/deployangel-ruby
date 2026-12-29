@@ -13,6 +13,7 @@ require_relative "deployangel/core/protocol"
 require_relative "deployangel/core/execution_context"
 require_relative "deployangel/core/buffer"
 require_relative "deployangel/core/transport"
+require_relative "deployangel/function_watch"
 require_relative "deployangel/agent"
 require_relative "deployangel/fork_hook"
 
